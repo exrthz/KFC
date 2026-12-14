@@ -17,7 +17,7 @@
       <button class="seg__btn active" data-i18n="delivery" data-mode="delivery">เดลิเวอรี่</button>
       <button class="seg__btn" data-i18n="pickup" data-mode="pickup">รับกลับบ้าน / ทานที่ร้าน</button>
     </div>
-    <a href="#menu" class="btn btn--order"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="3"/><circle cx="19" cy="17" r="2"/><path d="M9 17h7M13 6h4l2 6M6 14l3-6h4"/></svg><span data-i18n="order">เริ่มสั่งอาหาร</span></a>
+    <a href="#/order" class="btn btn--order"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="3"/><circle cx="19" cy="17" r="2"/><path d="M9 17h7M13 6h4l2 6M6 14l3-6h4"/></svg><span data-i18n="order">เริ่มสั่งอาหาร</span></a>
   </div>
   <div class="header__right">
     <span class="greet" id="greet">สวัสดีตอนบ่าย</span>
@@ -54,11 +54,15 @@
 </aside>
 
 
+
+<main id="homeView">
 <section class="hero-slider" id="heroSlider">
   <div class="hero-slider__track" id="heroTrack">
-    <div class="hero-slider__slide"><img src="images/promotion1.webp" alt="โปรโมชัน 1"></div>
+    <div class="hero-slider__slide"><img src="images/promotion1.jpg" alt="โปรโมชัน 1"></div>
     <div class="hero-slider__slide"><img src="images/promotion2.webp" alt="โปรโมชัน 2"></div>
     <div class="hero-slider__slide"><img src="images/promotion4.jpg" alt="โปรโมชัน 3"></div>
+    <div class="hero-slider__slide"><img src="images/promotion5.jpg" alt="โปรโมชัน 3"></div>
+    <div class="hero-slider__slide"><img src="images/promotion6.jpg" alt="โปรโมชัน 3"></div>
   </div>
   <button class="hero-slider__arrow hero-slider__arrow--prev" id="heroPrev" aria-label="ก่อนหน้า">‹</button>
   <button class="hero-slider__arrow hero-slider__arrow--next" id="heroNext" aria-label="ถัดไป">›</button>
@@ -68,6 +72,8 @@
     <span class="active" data-index="0"></span>
     <span data-index="1"></span>
     <span data-index="2"></span>
+    <span data-index="3"></span>
+    <span data-index="4"></span>
 
   </div>
 </section>
@@ -100,11 +106,15 @@
     </div>
   </div>
 </section>
+</main>
+<main id="productView" class="view" hidden></main>
+<main id="cartView" class="view" hidden></main>
+<main id="orderView" class="view" hidden></main>
 
 <footer class="footer">
   <div class="cols">
     <div>
-      <h4>BK INFO</h4>
+      <h4>KFC INFO</h4>
       <a href="#">About KFC</a>
       <a href="#">Fresh Taste</a>
       <a href="#">Made to Order</a>
@@ -121,7 +131,7 @@
       <a href="#">Rewards</a>
     </div>
     <div>
-      <h4>BURGER KING</h4>
+      <h4>KFC</h4>
       <div class="footer-bottom-links">
         <a href="#">Privacy Policy</a> <span class="divider">|</span> 
         <a href="#">Terms &amp; Conditions</a> <span class="divider">|</span> 
@@ -159,6 +169,16 @@
     <p class="msg" id="loginMsg"></p>
   </form>
 </section>
+
+<div class="bag-backdrop" id="bagBackdrop"></div>
+<aside class="sbag" id="bag" aria-hidden="true" aria-labelledby="bagTitle">
+  <div class="sbag__head">
+    <h2 id="bagTitle">ตะกร้าสินค้า</h2>
+    <button type="button" class="sbag__close" id="bagClose" aria-label="ปิด"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  </div>
+  <div class="sbag__body" id="bagBody"></div>
+  <div class="sbag__foot" id="bagFoot" hidden></div>
+</aside>
 
 <div class="toast" id="toast"></div>
 
