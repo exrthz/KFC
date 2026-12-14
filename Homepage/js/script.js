@@ -248,7 +248,7 @@ const IMG = {
 };
 const TAG_NAMES = { th: { chicken: 'ไก่', shrimp: 'กุ้ง' }, en: { chicken: 'Chicken', shrimp: 'Shrimp' } };
 
-const item = (p) => ({ icon: p[0], img: IMG[p[2]] ? IMG_BASE + IMG[p[2]] + '?w=480&fm=webp&q=75' : '', name: lang === 'en' ? p[2] : p[1], price: p[3], tags: p[4] || [], desc: (lang === 'en' ? p[6] : p[5]) || '' });
+const item = (p, i = 0, cat = '') => ({ id: cat + '-' + i, cat, en: p[2], icon: p[0], img: IMG[p[2]] ? IMG_BASE + IMG[p[2]] + '?w=480&fm=webp&q=75' : '', name: lang === 'en' ? p[2] : p[1], price: p[3], tags: p[4] || [], desc: (lang === 'en' ? p[6] : p[5]) || '' });
 
 
 // Translations
@@ -329,16 +329,23 @@ let currentCategory = 'best';
 let currentOrderMode = localStorage.getItem('kfc_order_mode') || 'delivery';
 let isLoggedIn = localStorage.getItem('kfc_user_logged') === 'true';
 let currentUser = localStorage.getItem('kfc_user_name') || '';
-let cart = parseInt(localStorage.getItem('kfc_cart_count') || '0', 10);
+let cart = loadCart();
 
 // Toast Notification
-function toast(msg) {
+function toast(msg, action) {
   const t = $('#toast');
   if (!t) return;
   t.textContent = msg;
+  if (action) {
+    const a = document.createElement('a');
+    a.href = action.href || '#';
+    a.textContent = action.label;
+    if (action.onClick) a.addEventListener('click', e => { e.preventDefault(); action.onClick(); });
+    t.appendChild(a);
+  }
   t.classList.add('on');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove('on'), 2500);
+  toast.timer = setTimeout(() => t.classList.remove('on'), action ? 4500 : 2500);
 }
 
 // Render Category Tabs
@@ -355,24 +362,26 @@ function renderCats() {
 // Render Products
 function render(cat) {
   currentCategory = cat;
-  const list = (MENU[cat] || []).map(item);
+  const list = (MENU[cat] || []).map((row, i) => item(row, i, cat));
   const prodEl = $('#products');
   if (!prodEl) return;
   const btnText = i18n[lang].add_to_cart;
   const unit = lang === 'en' ? 'THB' : 'บาท';
   prodEl.innerHTML = list.map((p, k) => `
     <div class="card" style="animation-delay:${k * 0.06}s"${p.desc ? ` title="${p.desc}"` : ''}>
-      <div class="card__img${p.img ? ' has-photo' : ''}">
-        ${p.img ? `<img class="card__photo" src="${p.img}" alt="${p.name}" loading="lazy" onerror="this.parentNode.classList.remove('has-photo');this.remove()">` : ''}
-        ${svg(p.icon, 'card__art')}
-      </div>
+      <a class="card__link" href="#/product/${encodeURIComponent(p.id)}" aria-label="${p.name}">
+        <div class="card__img${p.img ? ' has-photo' : ''}">
+          ${p.img ? `<img class="card__photo" src="${p.img}" alt="${p.name}" loading="lazy" onerror="this.parentNode.classList.remove('has-photo');this.remove()">` : ''}
+          ${svg(p.icon, 'card__art')}
+        </div>
+      </a>
       <div class="card__row">
-        <h3>${p.name}</h3>
+        <h3><a href="#/product/${encodeURIComponent(p.id)}">${p.name}</a></h3>
         <b>${p.price} ${unit}</b>
       </div>
       <div class="card__row">
         <span class="card__tags">${p.tags.map(t => `<i title="${TAG_NAMES[lang][t]}" aria-label="${TAG_NAMES[lang][t]}">${TAGS[t] || ''}</i>`).join('')}</span>
-        <button class="btn btn--primary btn--select" data-name="${p.name}">${btnText}</button>
+        <a class="btn btn--primary btn--select" href="#/product/${encodeURIComponent(p.id)}">${btnText}</a>
       </div>
     </div>
   `).join('');
@@ -381,8 +390,7 @@ function render(cat) {
 // Update Cart Count Display
 function updateCartCount() {
   const el = $('#cartCount');
-  if (el) el.textContent = cart;
-  localStorage.setItem('kfc_cart_count', cart);
+  if (el) el.textContent = cart.reduce((s, l) => s + l.qty, 0);
 }
 
 // Greeting Index
@@ -452,6 +460,7 @@ function applyLang() {
 
   // Re-render menu products
   render(currentCategory);
+  renderRoute();
 }
 
 // Order Mode (Delivery / Pickup)
@@ -468,6 +477,7 @@ function setOrderMode(mode, showNotice = true) {
       : (mode === 'delivery' ? 'Delivery (Home Delivery)' : 'Pickup / Dine-in');
     toast(lang === 'th' ? `เลือกบริการ: ${modeLabel}` : `Selected service: ${modeLabel}`);
   }
+  renderRoute();
 }
 
 // Login Modal Control
@@ -637,34 +647,9 @@ $$('.lang button').forEach(b => {
   });
 });
 
-// 3. Cart Button (Check login requirement)
+// 3. Cart Button -> cart page
 const cartBtn = $('#cartBtn');
-if (cartBtn) {
-  cartBtn.addEventListener('click', () => {
-    if (!isLoggedIn) {
-      toast(lang === 'th' ? 'กรุณาเข้าสู่ระบบหรือสมัครสมาชิกก่อนดูตะกร้า' : 'Please log in or register before accessing your cart');
-      openLogin();
-    } else {
-      if (cart > 0) {
-        toast(lang === 'th' ? `ในตะกร้าของคุณมีอาหาร ${cart} รายการ` : `You have ${cart} item(s) in your cart`);
-      } else {
-        toast(lang === 'th' ? 'ตะกร้าของคุณยังว่างอยู่ เลือกสั่งอาหารได้เลย!' : 'Your cart is empty. Start adding delicious items!');
-      }
-    }
-  });
-}
-
-// Add to Cart from product cards
-const prodBox = $('#products');
-if (prodBox) {
-  prodBox.addEventListener('click', e => {
-    const b = e.target.closest('button[data-name]');
-    if (!b) return;
-    cart++;
-    updateCartCount();
-    toast(lang === 'th' ? `เพิ่ม ${b.dataset.name} ลงตะกร้าแล้ว` : `Added ${b.dataset.name} to cart`);
-  });
-}
+if (cartBtn) cartBtn.addEventListener('click', () => openBag());
 
 // 4. Delivery / Pickup Toggle Buttons
 $$('.seg__btn').forEach(b => {
@@ -710,8 +695,8 @@ if (searchInput) {
         render(cat);
         renderCats();
         if (sb) sb.classList.remove('open');
-        const menuSec = $('#menu');
-        if (menuSec) menuSec.scrollIntoView({ behavior: 'smooth' });
+        if (location.hash !== '#menu') location.hash = '#menu';
+        else { const menuSec = $('#menu'); if (menuSec) menuSec.scrollIntoView({ behavior: 'smooth' }); }
       } else {
         toast(lang === 'th' ? 'ไม่พบเมนูที่ค้นหา' : 'No matching menu item found');
       }
@@ -745,7 +730,11 @@ if (drawer) {
 // Logo click: prevent page reload/jump
 const logoTrigger = $('#logoTrigger');
 if (logoTrigger) {
-  logoTrigger.addEventListener('click', e => e.preventDefault());
+  logoTrigger.addEventListener('click', e => {
+    e.preventDefault();
+    if (location.hash) location.hash = '';
+    scrollTo({ top: 0, behavior: 'smooth' });
+  });
 }
 
 // Keyboard shortcuts (Escape closes login or drawer)
@@ -780,10 +769,635 @@ const io = new IntersectionObserver(entries => {
 }, { threshold: 0.15 });
 $$('.reveal').forEach(el => io.observe(el));
 
+// ================= Product & Cart pages (Burger King–style layout) =================
+const V = {
+  th: {
+    details: 'รายละเอียด', extras: 'เพิ่มเติม', opt: '(ตัวเลือก)', ingr: 'ส่วนผสม', qty: 'จำนวน', price: 'ราคา',
+    add: 'เพิ่มลงตะกร้า', defdesc: 'ทอดสดใหม่ทุกวัน ด้วยสูตรลับ 11 เครื่องเทศและสมุนไพร',
+    added: n => `เพิ่ม ${n} ลงตะกร้าแล้ว`, viewcart: 'ดูตะกร้า', cart: 'ตะกร้าของฉัน',
+    empty: 'ตะกร้าของคุณยังว่างอยู่', emptysub: 'เลือกเมนูโปรดแล้วกดเพิ่มลงตะกร้าได้เลย', browse: 'เลือกเมนูอาหาร',
+    summary: 'สรุปรายการสั่งซื้อ', items: 'จำนวนสินค้า', service: 'บริการ', total: 'ยอดรวมทั้งหมด', checkout: 'ชำระเงิน',
+    remove: 'ลบ', needlogin: 'กรุณาเข้าสู่ระบบก่อนชำระเงิน', done: 'สั่งซื้อสำเร็จ!',
+    donesub: 'ขอบคุณที่สั่งอาหารกับ KFC เรากำลังเตรียมออเดอร์ของคุณ', addmore: 'สั่งอาหารเพิ่ม',
+    bag: 'ตะกร้าสินค้า', edit: 'แก้ไข', pcs: 'รายการ', back: 'กลับ', without: 'ไม่ใส่', fav: 'รายการโปรด', delivery: 'เดลิเวอรี่', pickup: 'รับกลับบ้าน / ทานที่ร้าน'
+  },
+  en: {
+    details: 'Details', extras: 'Add-ons', opt: '(optional)', ingr: 'Ingredients', qty: 'Quantity', price: 'Price',
+    add: 'Add to cart', defdesc: 'Freshly fried every day with the secret 11 herbs & spices recipe',
+    added: n => `Added ${n} to cart`, viewcart: 'View cart', cart: 'My Cart',
+    empty: 'Your cart is empty', emptysub: 'Pick your favourites and add them to your cart', browse: 'Browse menu',
+    summary: 'Order summary', items: 'Items', service: 'Service', total: 'Total', checkout: 'Checkout',
+    remove: 'Remove', needlogin: 'Please log in before checking out', done: 'Order placed!',
+    donesub: 'Thanks for ordering from KFC. We are preparing your order.', addmore: 'Add more items',
+    bag: 'Shopping Bag', edit: 'Edit', pcs: 'items', back: 'Back', without: 'No', fav: 'Favourite', delivery: 'Delivery', pickup: 'Pickup / Dine-in'
+  }
+};
+const T = k => V[lang][k];
+const L = () => (lang === 'en' ? 1 : 0);
+const fmt = n => n.toLocaleString('en-US');
+const baht = () => (lang === 'en' ? 'THB' : 'บาท');
+
+// Add-ons, ingredients and variants (name TH, name EN, price)
+const FOOD_CATS = ['best', 'group', 'box', 'set1', 'cbr'];
+const ADDONS = {
+  food: [
+    ['ไก่ทอด 1 ชิ้น', '1 pc. Fried Chicken', 49],
+    ['ไก่วิงซ์แซ่บ 2 ชิ้น', '2 pcs. WingZ Zabb', 45],
+    ['ทาร์ตไข่ 1 ชิ้น', '1 pc. Egg Tart', 39],
+    ['ซอสไวท์ บาร์บีคิว', 'White BBQ Dip Sauce', 35]
+  ],
+  snack: [
+    ['ซอสไวท์ บาร์บีคิว', 'White BBQ Dip Sauce', 35],
+    ['ซอสโคเรียน ฮอท', 'Korean Hot Dip Sauce', 35],
+    ['ซอสมายองเนสรสแซ่บ', 'Zabb Mayo Dip Sauce', 35]
+  ],
+  dessert: [
+    ['ทาร์ตไข่ 1 ชิ้น', '1 pc. Egg Tart', 39],
+    ['ดิพโคนนัตตี้', 'Dip Cone Nutty', 29],
+    ['ดิพโคนเรนโบว์', 'Dip Cone Rainbow', 29]
+  ],
+  drink: [
+    ['ทาร์ตไข่ 1 ชิ้น', '1 pc. Egg Tart', 39],
+    ['เฟรนช์ฟรายส์ (ปกติ)', 'Regular French Fries', 59]
+  ]
+};
+const ING = {
+  burger: [['ผักกาดแก้ว', 'Lettuce'], ['มะเขือเทศ', 'Tomato'], ['มายองเนส', 'Mayonnaise'], ['หอมใหญ่', 'Onion']],
+  rice: [['ผักชี', 'Coriander'], ['หอมแดง', 'Shallots'], ['ข้าวคั่ว', 'Roasted rice'], ['น้ำจิ้ม', 'Dipping sauce']],
+  general: [['ซอสพริก', 'Chili sauce'], ['ซอสมะเขือเทศ', 'Ketchup'], ['ช้อนส้อม', 'Cutlery'], ['ทิชชู่เปียก', 'Wet wipes']]
+};
+const addonsFor = cat => (FOOD_CATS.includes(cat) ? ADDONS.food : []);
+const ingredientsFor = p => {
+  if (!FOOD_CATS.includes(p.cat)) return [];
+  if (/burger/i.test(p.en)) return ING.burger;
+  if (p.icon === 'rice') return ING.rice;
+  return ING.general;
+};
+const variantsFor = p => {
+  const chickenSet = ['best', 'group', 'box', 'set1'].includes(p.cat) && p.icon !== 'rice';
+  if (chickenSet || (p.cat === 'cbr' && p.icon === 'chicken')) {
+    return [['ไก่ออริจินัล', 'Original Chicken'], ['ไก่แซ่บ', 'Zabb Chicken']];
+  }
+  return [[p.name, p.name]];
+};
+
+// Small inline icons
+const ICO = {
+  back: '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  minus: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="16" cy="16" r="12.5"/><path d="M10.5 16h11"/></svg>',
+  plus: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="16" cy="16" r="12.5"/><path d="M10.5 16h11M16 10.5v11"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+  heart: on => `<svg viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.2-9.4C1.7 7.8 3.5 4.5 6.9 4.5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.4 0 5.2 3.3 4.1 6.6-1.7 4.8-9.2 9.4-9.2 9.4z"/></svg>`,
+  bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l2 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7l2-4z"/><path d="M4 7h16M9 11a3 3 0 0 0 6 0"/></svg>'
+};
+
+// ---- Product descriptions (every item gets its own detail text) ----
+const DESC_RULES = [
+  [/Bucket/, n => `${n} ไก่ทอดสูตรต้นตำรับ 11 เครื่องเทศและสมุนไพร กรอบนอกนุ่มใน เหมาะสำหรับแบ่งกันทานกับครอบครัวและเพื่อนๆ`, n => `${n}: our original recipe fried chicken with 11 herbs & spices, crispy outside and juicy inside. Perfect for sharing with family and friends.`],
+  [/The Box/, n => `${n} กล่องอิ่มครบในกล่องเดียว ไก่ทอดสุดอร่อยพร้อมเครื่องเคียง ทานง่ายทั้งที่บ้านและที่ทำงาน`, n => `${n}: a complete meal in one box with delicious fried chicken and sides, easy to enjoy at home or at work.`],
+  [/Value Meal/, n => `${n} ชุดสุดคุ้มที่รวมไก่ทอดหอมกรุ่นกับเครื่องดื่มเย็นๆ ในราคาเบาๆ`, n => `${n}: great-value combo of hot crispy chicken and a refreshing drink.`],
+  [/Zinger Burger/, n => `${n} ไก่ชิ้นหนาหมักรสเผ็ดนิดๆ ทอดกรอบ เสิร์ฟกับผักสดและมายองเนสในขนมปังนุ่ม`, n => `${n}: a thick, mildly spicy crispy chicken fillet with fresh lettuce and mayo in a soft bun.`],
+  [/Rice/, n => `${n} ข้าวสวยร้อนๆ เสิร์ฟพร้อมไก่ทอดสไตล์ KFC อิ่มอร่อยในจานเดียว`, n => `${n}: steaming rice served with KFC-style fried chicken, a satisfying one-dish meal.`],
+  [/1 pc\. Fried Chicken/, n => `${n} ไก่ทอดสูตรต้นตำรับ ปรุงจาก 11 เครื่องเทศและสมุนไพร ทอดสดใหม่ ผิวกรอบ เนื้อนุ่มฉ่ำ`, n => `${n}: original recipe chicken with 11 herbs & spices, freshly fried with crispy skin and juicy meat.`],
+  [/WingZ/, n => `${n} ปีกไก่ทอดกรอบ ปรุงรสแซ่บถึงใจ ทานเล่นหรือทานคู่ข้าวก็อร่อย`, n => `${n}: crispy fried wings with a bold, zesty kick, great as a snack or with rice.`],
+  [/Mashed/, n => `${n} มันฝรั่งบดเนียนนุ่ม เสิร์ฟพร้อมเกรวี่หอมกลมกล่อม`, n => `${n}: smooth, creamy mashed potato served with savory gravy.`],
+  [/Fries|Scoops/, n => `${n} มันฝรั่งทอดกรอบสดใหม่ ทานเพลินคู่กับไก่ทอด`, n => `${n}: freshly fried crispy potato fries, the perfect partner for fried chicken.`],
+  [/Sauce/, n => `${n} ซอสสำหรับจิ้มของทอดให้อร่อยยิ่งขึ้น`, n => `${n}: a dipping sauce that makes every bite even better.`],
+  [/Roll/, n => `${n} ไก่กรอบห่อด้วยแป้งโรลนุ่ม พร้อมผักและซอส ทานง่ายอิ่มกำลังดี`, n => `${n}: crispy chicken wrapped in a soft tortilla with veggies and sauce, easy to eat on the go.`],
+  [/Shrimp/, n => `${n} กุ้งชุบแป้งทอดกรอบ เคี้ยวเพลิน ทานเล่นได้ทุกเวลา`, n => `${n}: crispy battered shrimp, a fun bite-sized snack any time.`],
+  [/Coleslaw/, n => `${n} กะหล่ำปลีและแครอทสับคลุกซอสครีมรสกลมกล่อม ทานคู่ไก่ทอดช่วยแก้เลี่ยน`, n => `${n}: shredded cabbage and carrot in a creamy dressing, a fresh side for fried chicken.`],
+  [/Tuna Corn/, n => `${n} สลัดทูน่าและข้าวโพดหวาน ทานแก้เลี่ยนคู่ไก่ทอด`, n => `${n}: tuna and sweet corn salad, a light side to balance fried chicken.`],
+  [/Nuggets|POP|Pop|Strips|Seoul|Chick N' Share|Snax/, n => `${n} ไก่ชิ้นพอดีคำ กรอบนอกนุ่มใน เหมาะสำหรับทานเล่นหรือแบ่งกันทาน`, n => `${n}: bite-sized chicken, crispy outside and tender inside, perfect for snacking or sharing.`],
+  [/Egg Tart/, n => `${n} ทาร์ตไข่อบสดใหม่ แป้งกรอบ ไส้ไข่เนียนนุ่ม หอมหวานกำลังดี`, n => `${n}: freshly baked egg tart with a flaky crust and silky custard filling.`],
+  [/Dip Cone/, n => `${n} ของหวานเย็นๆ ชื่นใจ ปิดท้ายมื้ออร่อยได้ลงตัว`, n => `${n}: a cool, sweet treat to finish your meal.`],
+  [/Water/, n => `${n} น้ำดื่มสะอาด สดชื่น ดับกระหาย`, n => `${n}: clean, refreshing drinking water.`],
+  [/Pepsi|7-Up/, n => `${n} เครื่องดื่มเย็นซ่า ดับกระหายคู่กับของทอด${/No Sugar|Max/.test(n) ? ' ไม่มีน้ำตาล' : ''}`, n => `${n}: ice-cold fizzy drink that pairs well with fried food${/No Sugar|Max/.test(n) ? ', with no sugar' : ''}.`],
+  [/Pinky Milk/, n => `${n} นมสดรสสตรอว์เบอร์รีหอมหวาน เย็นชื่นใจ`, n => `${n}: sweet strawberry milk, served cold.`],
+  [/Matcha/, n => `${n} มัทฉะผสมนมสด หอมละมุน`, n => `${n}: smooth matcha green tea with milk.`],
+  [/Chocolate/, n => `${n} ช็อกโกแลตเข้มข้น หอมหวาน`, n => `${n}: rich and sweet chocolate drink.`],
+  [/Cappuccino/, n => `${n} กาแฟเอสเพรสโซ่ผสมนมและฟองนมนุ่มๆ`, n => `${n}: espresso topped with steamed milk and soft foam.`],
+  [/Latte/, n => `${n} เอสเพรสโซ่ผสมนมสด รสละมุน ดื่มง่าย`, n => `${n}: espresso with milk, smooth and easy to drink.`],
+  [/Espresso/, n => `${n} กาแฟเข้มข้น หอมกลิ่นกาแฟแท้`, n => `${n}: bold, aromatic coffee.`],
+  [/Americano/, n => `${n} กาแฟดำหอมกรุ่น สดชื่น`, n => `${n}: classic black coffee, clean and refreshing.`]
+];
+function descFor(p) {
+  if (p.desc) return p.desc;
+  const r = DESC_RULES.find(x => x[0].test(p.en));
+  return r ? (lang === 'en' ? r[2] : r[1])(p.name) : T('defdesc');
+}
+
+// Product lookup by id ("cat-index")
+function getProduct(id) {
+  const k = String(id).lastIndexOf('-');
+  const cat = id.slice(0, k), i = parseInt(id.slice(k + 1), 10);
+  const row = (MENU[cat] || [])[i];
+  return row ? item(row, i, cat) : null;
+}
+const bigImg = p => (p.img ? p.img.replace('w=480', 'w=900') : '');
+const imgBox = (p, cls, big) => `<div class="${cls}${p.img ? ' has-photo' : ''}">${p.img
+  ? `<img src="${big ? bigImg(p) : p.img}" alt="${p.name}" onerror="this.parentNode.classList.remove('has-photo');this.remove()">` : ''}${svg(p.icon, 'pv__art')}</div>`;
+
+const stepper = (act, val, min, attr = '') => `
+  <div class="stp">
+    <button type="button" class="stp__b" data-act="${act}-" ${attr} aria-label="-" ${val <= min ? 'disabled' : ''}>${ICO.minus}</button>
+    <span class="stp__v">${val}</span>
+    <button type="button" class="stp__b" data-act="${act}+" ${attr} aria-label="+">${ICO.plus}</button>
+  </div>`;
+
+// ---- Favourites ----
+const favs = () => { try { return JSON.parse(localStorage.getItem('kfc_favs') || '[]'); } catch (e) { return []; } };
+function toggleFav(id) {
+  const f = favs();
+  const i = f.indexOf(id);
+  if (i >= 0) f.splice(i, 1); else f.push(id);
+  localStorage.setItem('kfc_favs', JSON.stringify(f));
+}
+
+// ---- Cart storage ----
+function loadCart() {
+  try {
+    const c = JSON.parse(localStorage.getItem('kfc_cart_v2') || '[]');
+    return Array.isArray(c) ? c : [];
+  } catch (e) { return []; }
+}
+function saveCart() {
+  localStorage.setItem('kfc_cart_v2', JSON.stringify(cart));
+  updateCartCount();
+  if (typeof renderBag === 'function') renderBag();
+}
+function lineCalc(l) {
+  const p = getProduct(l.id);
+  if (!p) return null;
+  const adds = addonsFor(p.cat), ings = ingredientsFor(p), vars = variantsFor(p);
+  const addList = Object.keys(l.addons || {}).map(i => ({ a: adds[i], q: l.addons[i] })).filter(x => x.a && x.q > 0);
+  const removed = (l.removed || []).map(i => ings[i]).filter(Boolean).map(x => x[L()]);
+  const unit = p.price + addList.reduce((s, x) => s + x.a[2] * x.q, 0);
+  return { p, addList, removed, variant: vars.length > 1 && vars[l.variant] ? vars[l.variant][L()] : '', unit, total: unit * l.qty };
+}
+
+
+// ---- Shopping bag (slides in from the right) ----
+let bagDone = false;
+function openBag() {
+  bagDone = false;
+  renderBag();
+  $('#bag').classList.add('open');
+  $('#bagBackdrop').classList.add('open');
+  $('#bag').setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+}
+function closeBag() {
+  $('#bag').classList.remove('open');
+  $('#bagBackdrop').classList.remove('open');
+  $('#bag').setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+}
+function renderBag() {
+  const el = $('#bagBody');
+  if (!el) return;
+  const rows = cart.map((l, n) => ({ l, n, c: lineCalc(l) })).filter(r => r.c);
+  const total = rows.reduce((s, r) => s + r.c.total, 0);
+  $('#bagTitle').textContent = T('bag');
+  let body;
+  if (bagDone) {
+    body = `<div class="sbag__empty">${ICO.check.replace('stroke-width="4"', 'stroke-width="2.4"')}<h3>${T('done')}</h3><p>${T('donesub')}</p></div>`;
+  } else if (!rows.length) {
+    body = `<div class="sbag__empty">${ICO.bag}<h3>${T('empty')}</h3><p>${T('emptysub')}</p></div>`;
+  } else {
+    body = rows.map(({ l, n, c }) => {
+      const opts = [];
+      if (c.variant) opts.push(c.variant);
+      c.addList.forEach(x => opts.push(`${x.a[L()]} ×${x.q} (+${x.a[2]} ${baht()})`));
+      if (c.removed.length) opts.push(`${T('without')} ${c.removed.join(', ')}`);
+      return `
+      <div class="bl">
+        <div class="bl__t">
+          <div class="bl__n">${c.p.name}</div>
+          <a class="bl__edit" href="#/product/${encodeURIComponent(l.id)}" aria-label="${T('edit')}" data-act="edit"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></a>
+          <div class="bl__p">${fmt(c.total)} ${baht()}</div>
+        </div>
+        ${opts.length ? `<div class="bl__o">${opts.join('<br>')}</div>` : ''}
+        <div class="bl__q">
+          ${l.qty <= 1
+            ? `<button type="button" class="bl__b bl__b--del" data-act="crm" data-n="${n}" aria-label="${T('remove')}"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8H6v11zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>`
+            : `<button type="button" class="bl__b" data-act="bq-" data-n="${n}" aria-label="-">${ICO.minus}</button>`}
+          <span class="bl__v">${l.qty}</span>
+          <button type="button" class="bl__b" data-act="bq+" data-n="${n}" aria-label="+">${ICO.plus}</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  el.innerHTML = body;
+  const foot = $('#bagFoot');
+  foot.hidden = bagDone || !rows.length;
+  foot.innerHTML = `<div class="sbag__sum"><span>${T('total')}</span><b>${fmt(total)} ${baht()}</b></div><button type="button" class="pv__add" data-act="checkout">${T('checkout')}</button>`;
+}
+const bagEl = $('#bag');
+if (bagEl) {
+  bagEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act, n = parseInt(b.dataset.n, 10);
+    if (act === 'edit') { closeBag(); return; }
+    if (act === 'bq+') cart[n].qty = Math.min(99, cart[n].qty + 1);
+    else if (act === 'bq-') cart[n].qty = Math.max(1, cart[n].qty - 1);
+    else if (act === 'crm') cart.splice(n, 1);
+    else if (act === 'checkout') {
+      if (!isLoggedIn) { closeBag(); toast(T('needlogin')); openLogin(); return; }
+      cart = [];
+      bagDone = true;
+    }
+    saveCart();
+  });
+  $('#bagClose').addEventListener('click', closeBag);
+  $('#bagBackdrop').addEventListener('click', closeBag);
+  addEventListener('keydown', e => { if (e.key === 'Escape') closeBag(); });
+}
+
+// ---- Order type page (delivery / pickup, time) ----
+const VO = {
+  th: {
+    title: 'ประเภทการจัดส่ง', delivery: 'เดลิเวอรี่', pickup: 'รับกลับบ้าน / ทานที่ร้าน',
+    deliverTo: 'จัดส่งที่', chooseAdd: 'เลือก / เพิ่ม', addrPh: 'กรุณาระบุที่อยู่จัดส่ง',
+    pickAt: 'รับที่สาขา', chooseBranch: 'เลือกสาขา', branchPh: '— เลือกสาขา —',
+    note: 'หากคุณทำการเปลี่ยนที่อยู่ หรือเลือกสาขาใหม่ ราคาค่าอาหารอาจมีการเปลี่ยนแปลง',
+    takeaway: 'รับกลับบ้าน', dinein: 'ทานที่ร้าน', timeTitle: 'เลือกเวลารับอาหาร',
+    nowDelivery: 'ตอนนี้ (รออาหารประมาณ 30 นาที)', now: 'ตอนนี้', later: 'ระบุเวลา',
+    selDate: 'เลือกวันที่', selTime: 'เลือกเวลา', go: 'สั่งอาหาร',
+    needAddr: 'กรุณาระบุที่อยู่จัดส่ง', needBranch: 'กรุณาเลือกสาขา', saved: 'บันทึกข้อมูลการสั่งซื้อแล้ว'
+  },
+  en: {
+    title: 'Delivery Type', delivery: 'Delivery', pickup: 'Pickup / Dine-in',
+    deliverTo: 'Deliver to', chooseAdd: 'Choose / Add', addrPh: 'Please enter your delivery address',
+    pickAt: 'Pick up at', chooseBranch: 'Choose branch', branchPh: '— Choose a branch —',
+    note: 'If you change your address or choose a new branch, food prices may change.',
+    takeaway: 'Takeaway', dinein: 'Dine-in', timeTitle: 'Choose pickup time',
+    nowDelivery: 'Now (about 30 minutes)', now: 'Now', later: 'Schedule',
+    selDate: 'Select date', selTime: 'Select time', go: 'Order now',
+    needAddr: 'Please enter your delivery address', needBranch: 'Please choose a branch', saved: 'Order details saved'
+  }
+};
+const TO = k => VO[lang][k];
+// Sample branches: replace with your real branch list
+const BRANCHES = ['KFC เทอร์มินอล 21 โคราช', 'KFC เดอะมอลล์ โคราช', 'KFC เซ็นทรัล โคราช'];
+const OICO = {
+  scooter: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="3"/><circle cx="19" cy="17" r="2"/><path d="M9 17h7M13 6h4l2 6M6 14l3-6h4"/></svg>',
+  store: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 13h4M7 16h10"/></svg>',
+  bag: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l2 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7l2-4z"/><path d="M4 7h16M9 11a3 3 0 0 0 6 0"/></svg>',
+  dine: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 14M19 3L9 13M4 14l6 6"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M12 14h2M8 17h2"/></svg>',
+  tick: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
+};
+const pad2 = n => String(n).padStart(2, '0');
+function loadOd() {
+  try { return Object.assign({ address: '', branch: '', pickupType: 'takeaway', timeType: 'now', date: '', time: '' }, JSON.parse(localStorage.getItem('kfc_order_v1') || '{}')); }
+  catch (e) { return { address: '', branch: '', pickupType: 'takeaway', timeType: 'now', date: '', time: '' }; }
+}
+let od = loadOd();
+function dateOptions() {
+  const out = [], base = new Date();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+    out.push({ v: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`, t: `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}` });
+  }
+  return out;
+}
+function timeOptions(dateV) {
+  const now = new Date(), earliest = now.getHours() * 60 + now.getMinutes() + 30;
+  const today = dateV === `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  const out = [];
+  for (let m = 10 * 60; m <= 22 * 60; m += 30) if (!today || m >= earliest) out.push(`${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`);
+  return out;
+}
+function renderOrder() {
+  const el = $('#orderView');
+  if (!el) return;
+  const del = currentOrderMode === 'delivery';
+  const dates = dateOptions();
+  if (!dates.some(d => d.v === od.date)) od.date = dates[0].v;
+  let times = timeOptions(od.date);
+  if (!times.length) { od.date = dates[1].v; times = timeOptions(od.date); }
+  if (!times.includes(od.time)) od.time = times[0];
+  const later = od.timeType === 'later';
+  const opt = (act, on, icon, label, extra = '') => `<button type="button" class="od__opt${on ? ' on' : ''}" data-act="${act}">${icon}<span>${label}</span>${on ? OICO.tick : ''}</button>${extra}`;
+
+  el.innerHTML = `
+    <div class="pv od">
+      <a class="pv__back" href="#menu" aria-label="${T('back')}">${ICO.back}</a>
+      <div class="od__wrap">
+        <h1 class="od__title">${TO('title')}</h1>
+        <div class="od__seg">
+          <button type="button" class="${del ? 'on' : ''}" data-act="mode" data-m="delivery">${TO('delivery')}</button>
+          <button type="button" class="${del ? '' : 'on'}" data-act="mode" data-m="pickup">${TO('pickup')}</button>
+        </div>
+        <div class="od__card">
+          <div class="od__row">
+            <span class="od__lbl">${del ? OICO.scooter : OICO.store}<b>${del ? TO('deliverTo') : TO('pickAt')}</b></span>
+            <button type="button" class="od__link" data-act="focus">${del ? TO('chooseAdd') : TO('chooseBranch')}</button>
+          </div>
+          <div class="od__field">
+            ${del
+              ? `<input id="odAddr" type="text" value="${od.address.replace(/"/g, '&quot;')}" placeholder="${TO('addrPh')}" autocomplete="street-address">`
+              : `<select id="odBranch"><option value="">${TO('branchPh')}</option>${BRANCHES.map(b => `<option${b === od.branch ? ' selected' : ''}>${b}</option>`).join('')}</select>`}
+          </div>
+          <p class="od__note">${TO('note')}</p>
+          ${del ? '' : `<div class="od__two">
+            ${opt('pt-takeaway', od.pickupType === 'takeaway', OICO.bag, TO('takeaway'))}
+            ${opt('pt-dine', od.pickupType === 'dine', OICO.dine, TO('dinein'))}
+          </div>`}
+        </div>
+        <h3 class="od__h">${TO('timeTitle')}</h3>
+        ${opt('t-now', !later, OICO.clock, del ? TO('nowDelivery') : TO('now'))}
+        <div class="od__opt od__opt--box${later ? ' on' : ''}">
+          <button type="button" class="od__optH" data-act="t-later">${OICO.cal}<span>${TO('later')}</span>${later ? OICO.tick : ''}</button>
+          ${later ? `<div class="od__sel">
+            <label class="od__sl"><small>${TO('selDate')}</small><select id="odDate">${dates.map(d => `<option value="${d.v}"${d.v === od.date ? ' selected' : ''}>${d.t}</option>`).join('')}</select>${OICO.chev}</label>
+            <label class="od__sl"><small>${TO('selTime')}</small><select id="odTime">${times.map(t => `<option${t === od.time ? ' selected' : ''}>${t}</option>`).join('')}</select>${OICO.chev}</label>
+          </div>` : ''}
+        </div>
+        <button type="button" class="pv__add od__go" data-act="go">${TO('go')}</button>
+      </div>
+    </div>`;
+}
+const orderBox = $('#orderView');
+if (orderBox) {
+  const persist = () => localStorage.setItem('kfc_order_v1', JSON.stringify(od));
+  orderBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'mode') { setOrderMode(b.dataset.m, false); return; }
+    if (act === 'focus') { const f = $('#odAddr') || $('#odBranch'); if (f) f.focus(); return; }
+    if (act === 'pt-takeaway') od.pickupType = 'takeaway';
+    else if (act === 'pt-dine') od.pickupType = 'dine';
+    else if (act === 't-now') od.timeType = 'now';
+    else if (act === 't-later') od.timeType = 'later';
+    else if (act === 'go') {
+      if (currentOrderMode === 'delivery' && !od.address.trim()) { toast(TO('needAddr')); const f = $('#odAddr'); if (f) f.focus(); return; }
+      if (currentOrderMode === 'pickup' && !od.branch) { toast(TO('needBranch')); const f = $('#odBranch'); if (f) f.focus(); return; }
+      persist();
+      toast(TO('saved'));
+      location.hash = '#menu';
+      return;
+    }
+    persist();
+    renderOrder();
+  });
+  orderBox.addEventListener('input', e => {
+    if (e.target.id === 'odAddr') { od.address = e.target.value; persist(); }
+  });
+  orderBox.addEventListener('change', e => {
+    if (e.target.id === 'odBranch') { od.branch = e.target.value; persist(); }
+    else if (e.target.id === 'odDate') { od.date = e.target.value; persist(); renderOrder(); }
+    else if (e.target.id === 'odTime') { od.time = e.target.value; persist(); }
+  });
+}
+
+// ---- Views / router ----
+let currentView = 'home';
+let pv = null;
+let cartDone = false;
+const newPv = id => ({ id, variant: 0, qty: 1, addons: {}, removed: [], open: { add: false, ing: false } });
+
+function showView(v) {
+  currentView = v;
+  document.body.classList.toggle('on-order', v === 'order');
+  [['home', '#homeView'], ['product', '#productView'], ['cart', '#cartView'], ['order', '#orderView']].forEach(([k, s]) => {
+    const el = $(s);
+    if (el) el.hidden = k !== v;
+  });
+}
+
+function route() {
+  const h = location.hash;
+  const prev = currentView;
+  let v = 'home';
+  if (h.startsWith('#/product/')) {
+    const id = decodeURIComponent(h.slice(10));
+    if (getProduct(id)) {
+      v = 'product';
+      if (!pv || pv.id !== id || prev !== 'product') pv = newPv(id);
+    }
+  } else if (h === '#/order') {
+    v = 'order';
+  } else if (h === '#/cart') {
+    v = 'cart';
+    if (prev !== 'cart') cartDone = false;
+  }
+  showView(v);
+  if (v === 'product') { renderProduct(); scrollTo(0, 0); }
+  else if (v === 'cart') { renderCart(); scrollTo(0, 0); }
+  else if (v === 'order') { renderOrder(); scrollTo(0, 0); }
+  else {
+    let target = null;
+    try { target = h.length > 1 && !h.startsWith('#/') ? document.querySelector(h) : null; } catch (e) { /* ignore bad hash */ }
+    if (target) requestAnimationFrame(() => target.scrollIntoView({ behavior: prev === 'home' ? 'smooth' : 'auto' }));
+    else if (prev !== 'home') scrollTo(0, 0);
+  }
+}
+function renderRoute() {
+  renderBag();
+  if (currentView === 'product') renderProduct();
+  else if (currentView === 'cart') renderCart();
+  else if (currentView === 'order') renderOrder();
+}
+
+// ---- Product page ----
+function renderProduct() {
+  const el = $('#productView');
+  const p = pv && getProduct(pv.id);
+  if (!el || !p) return;
+  const vars = variantsFor(p), adds = addonsFor(p.cat), ings = ingredientsFor(p);
+  const addSum = adds.reduce((s, a, i) => s + a[2] * (pv.addons[i] || 0), 0);
+  const total = (p.price + addSum) * pv.qty;
+  const isFav = favs().includes(pv.id);
+  const simple = !adds.length && !ings.length && vars.length === 1;
+
+  const addSection = adds.length ? `
+    <div class="acc${pv.open.add ? ' open' : ''}">
+      <button type="button" class="acc__h" data-act="toggle" data-k="add" aria-expanded="${pv.open.add}">
+        <span><b>${T('extras')}</b> <small>${T('opt')}</small></span>${ICO.chev}
+      </button>
+      ${pv.open.add ? `<div class="acc__b">${adds.map((a, i) => `
+        <div class="opt">
+          <span class="opt__n">${a[L()]} <em>+${a[2]} ${baht()}</em></span>
+          ${stepper('addon', pv.addons[i] || 0, 0, `data-i="${i}"`)}
+        </div>`).join('')}</div>` : ''}
+    </div>` : '';
+
+  const ingSection = ings.length ? `
+    <div class="acc${pv.open.ing ? ' open' : ''}">
+      <button type="button" class="acc__h" data-act="toggle" data-k="ing" aria-expanded="${pv.open.ing}">
+        <span><b>${T('ingr')}</b> <small>${T('opt')}</small></span>${ICO.chev}
+      </button>
+      ${pv.open.ing ? `<div class="acc__b chks">${ings.map((g, i) => `
+        <label class="chk">
+          <input type="checkbox" data-act="ing" data-i="${i}" ${pv.removed.includes(i) ? '' : 'checked'}>
+          <i>${ICO.check}</i><span>${g[L()]}</span>
+        </label>`).join('')}</div>` : ''}
+    </div>` : '';
+
+  el.innerHTML = `
+    <div class="pv">
+      <a class="pv__back" href="#menu" aria-label="${T('back')}">${ICO.back}</a>
+      <div class="pv__wrap${simple ? ' pv__wrap--simple' : ''}">
+        <div class="pv__main">
+          ${imgBox(p, 'pv__img', true)}
+          <div class="pv__titlebar">
+            <h1 class="pv__title">${p.name}</h1>
+            <button type="button" class="pv__fav" data-act="fav" aria-pressed="${isFav}" aria-label="${T('fav')}">${ICO.heart(isFav)}</button>
+          </div>
+          <div class="pv__detail">
+            <h4>${T('details')}</h4>
+            <p>${descFor(p)}</p>
+          </div>
+        </div>
+        <aside class="pv__panel${simple ? ' pv__panel--simple' : ''}">
+          ${simple ? '' : `<div class="pv__top">
+            <div class="tabs" role="tablist"${vars.length > 1 ? '' : ' hidden'}>
+              ${vars.map((v, i) => `<button type="button" role="tab" class="tabs__b${i === pv.variant ? ' on' : ''}" data-act="tab" data-i="${i}" aria-selected="${i === pv.variant}">${v[L()]}</button>`).join('')}
+            </div>
+            ${vars.length > 1 ? '' : ''}${addSection}${ingSection}
+          </div>`}
+          <div class="pv__bottom">
+            <div class="pv__qty"><b>${T('qty')}</b>${stepper('qty', pv.qty, 1)}</div>
+            <p class="pv__price">${T('price')} ${fmt(total)} ${baht()}</p>
+            <button type="button" class="pv__add" data-act="add">${T('add')}</button>
+          </div>
+        </aside>
+      </div>
+    </div>`;
+}
+
+function addToCart() {
+  const p = getProduct(pv.id);
+  if (!p) return;
+  const addons = {};
+  Object.keys(pv.addons).forEach(i => { if (pv.addons[i] > 0) addons[i] = pv.addons[i]; });
+  const line = { id: pv.id, variant: pv.variant, addons, removed: [...pv.removed].sort(), qty: pv.qty };
+  const sig = l => JSON.stringify([l.id, l.variant, l.addons, l.removed]);
+  const same = cart.find(l => sig(l) === sig(line));
+  if (same) same.qty = Math.min(99, same.qty + line.qty); else cart.push(line);
+  saveCart();
+  openBag();
+  pv = newPv(pv.id);
+  renderProduct();
+}
+
+const pvBox = $('#productView');
+if (pvBox) {
+  pvBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || !pv) return;
+    const act = b.dataset.act, i = parseInt(b.dataset.i, 10);
+    if (act === 'ing') return; // handled by change
+    if (act === 'toggle') pv.open[b.dataset.k] = !pv.open[b.dataset.k];
+    else if (act === 'tab') pv.variant = i;
+    else if (act === 'addon+') pv.addons[i] = Math.min(20, (pv.addons[i] || 0) + 1);
+    else if (act === 'addon-') pv.addons[i] = Math.max(0, (pv.addons[i] || 0) - 1);
+    else if (act === 'qty+') pv.qty = Math.min(99, pv.qty + 1);
+    else if (act === 'qty-') pv.qty = Math.max(1, pv.qty - 1);
+    else if (act === 'fav') toggleFav(pv.id);
+    else if (act === 'add') { addToCart(); return; }
+    renderProduct();
+  });
+  pvBox.addEventListener('change', e => {
+    const c = e.target.closest('input[data-act="ing"]');
+    if (!c || !pv) return;
+    const i = parseInt(c.dataset.i, 10);
+    pv.removed = c.checked ? pv.removed.filter(x => x !== i) : [...pv.removed, i];
+    renderProduct();
+  });
+}
+
+// ---- Cart page ----
+function renderCart() {
+  const el = $('#cartView');
+  if (!el) return;
+  const rows = cart.map((l, n) => ({ l, n, c: lineCalc(l) })).filter(r => r.c);
+  const count = rows.reduce((s, r) => s + r.l.qty, 0);
+  const total = rows.reduce((s, r) => s + r.c.total, 0);
+  const mode = T(currentOrderMode === 'delivery' ? 'delivery' : 'pickup');
+
+  let main;
+  if (cartDone) {
+    main = `<div class="empty">${ICO.check.replace('stroke-width="4"', 'stroke-width="2.4"')}<h3>${T('done')}</h3><p>${T('donesub')}</p><a class="btn btn--primary" href="#menu">${T('addmore')}</a></div>`;
+  } else if (!rows.length) {
+    main = `<div class="empty">${ICO.bag}<h3>${T('empty')}</h3><p>${T('emptysub')}</p><a class="btn btn--primary" href="#menu">${T('browse')}</a></div>`;
+  } else {
+    main = rows.map(({ l, n, c }) => {
+      const opts = [];
+      if (c.variant) opts.push(c.variant);
+      c.addList.forEach(x => opts.push(`${x.a[L()]} ×${x.q}`));
+      if (c.removed.length) opts.push(`${T('without')} ${c.removed.join(', ')}`);
+      return `
+      <div class="cl">
+        <a href="#/product/${encodeURIComponent(l.id)}">${imgBox(c.p, 'cl__img', false)}</a>
+        <div>
+          <div class="cl__n">${c.p.name}</div>
+          ${opts.length ? `<div class="cl__o">${opts.join(' · ')}</div>` : ''}
+          <div class="cl__p">${fmt(c.unit)} ${baht()}</div>
+        </div>
+        <div class="cl__r">
+          ${stepper('cqty', l.qty, 1, `data-n="${n}"`)}
+          <button type="button" class="cl__rm" data-act="crm" data-n="${n}">${T('remove')}</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  const side = (!rows.length || cartDone) ? '' : `
+    <aside class="pv__panel sum">
+      <h3>${T('summary')}</h3>
+      <div class="sum__r"><span>${T('service')}</span><span>${mode}</span></div>
+      <div class="sum__r"><span>${T('items')}</span><span>${count} ${T('pcs')}</span></div>
+      <div class="sum__r t"><span>${T('total')}</span><span>${fmt(total)} ${baht()}</span></div>
+      <button type="button" class="pv__add" data-act="checkout">${T('checkout')}</button>
+      <a class="sum__more" href="#menu">${T('addmore')}</a>
+    </aside>`;
+
+  el.innerHTML = `
+    <div class="pv">
+      <a class="pv__back" href="#menu" aria-label="${T('back')}">${ICO.back}</a>
+      <div class="pv__wrap"${side ? '' : ' style="grid-template-columns:minmax(0,1fr)"'}>
+        <div class="cart__main">
+          <h1 class="cart__title">${T('cart')}</h1>
+          ${main}
+        </div>
+        ${side}
+      </div>
+    </div>`;
+}
+
+const cartBox = $('#cartView');
+if (cartBox) {
+  cartBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act, n = parseInt(b.dataset.n, 10);
+    if (act === 'cqty+') cart[n].qty = Math.min(99, cart[n].qty + 1);
+    else if (act === 'cqty-') cart[n].qty = Math.max(1, cart[n].qty - 1);
+    else if (act === 'crm') cart.splice(n, 1);
+    else if (act === 'checkout') {
+      if (!isLoggedIn) { toast(T('needlogin')); openLogin(); return; }
+      cart = [];
+      cartDone = true;
+    }
+    saveCart();
+    renderCart();
+  });
+}
+
+addEventListener('hashchange', route);
+
 // Initialize State on Load
 updateCartCount();
 setOrderMode(currentOrderMode, false);
 applyLang();
+route();
 
 // Hero Image Slider with Dots
 (function () {
